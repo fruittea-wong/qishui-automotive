@@ -1,0 +1,18 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+android {
+    namespace 'org.qishuicar'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'org.bubbledash.qishui_7k9m2'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '0.0.1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

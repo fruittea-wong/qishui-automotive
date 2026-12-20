@@ -1,0 +1,61 @@
+[package]
+name = "libresoda"
+version = "0.1.0"
+edition = "2021"
+# 1.89 是 `std::fs::File::try_lock` 的稳定版本：续传的 `{目标}.part.lock` 用它的非阻塞独占内核锁
+# （#2 定了「进程结束时由内核释放」，自己用 create_new 造锁文件做不到）。理由记在 docs/PORTING.md。
+rust-version = "1.89"
+description = "Rust port of music-lib's soda (汽水音乐 / Soda Music) implementation: search, playlists, albums, lyrics, VIP-aware stream resolution and CENC/MP4 audio decryption."
+license = "AGPL-3.0-or-later"
+readme = "README.md"
+keywords = ["soda-music", "qishui", "douyin", "music", "decrypt"]
+categories = ["multimedia::audio", "api-bindings"]
+
+[lib]
+name = "libresoda"
+path = "src/lib.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2.12", default-features = false, features = ["tls", "gzip"] }
+# 验证桥接的白名单校验要按 URL 标准解析地址再比主机（票 #52，防 userinfo 绕过）。
+# url 2.5.8 本来就是 ureq 的传递依赖、已锁在 Cargo.lock 里，升为直接依赖不改已锁版本。
+url = "2"
+aes = "0.8"
+ctr = "0.9"
+base64 = "0.22"
+dirs = "6"
+# 跨平台默认浏览器/文件关联拉起：Windows 交给系统默认处理程序，
+# macOS 用 open，Linux 用 xdg-open。验证页 URL 带 `&`，自己拼 cmd 很容易踩坑。
+open = "5.4"
+
+# 进程树终止（票 #25）：`child::run` 到点要终止整棵子进程树，不是只 kill 直接子进程。
+# Unix 走进程组（`CommandExt::process_group` + `kill(-pgid)`），Windows 走 Job Object。
+# 两者都是平台专有 API，所以按 target 分列，别的平台不编译、不引入符号。
+# 两个 crate 在 `Cargo.lock` 里本来就作为传递依赖存在（libc 0.2.189 / windows-sys 0.61.2），
+# 升为直接依赖不改动任何已锁版本，离线可构建。
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# feature 依赖关系（0.61.2 源码核对）：`Win32_System_JobObjects` 是模块门；
+# `CreateJobObjectW` 取 `SECURITY_ATTRIBUTES`，故需 `Win32_Security`；
+# `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` 内嵌 `IO_COUNTERS`，故需 `Win32_System_Threading`。
+# `HANDLE` / `CloseHandle` 由 `Win32_System` → `Win32` → `Win32_Foundation` 隐含带进来，
+# 显式列出当保险 —— 0.61.2 上删掉这一项也能编译（#31 审计用 --no-default-features 逐项验证过）。
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+serde_json = "1"
+aes = "0.8"
+ctr = "0.9"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
